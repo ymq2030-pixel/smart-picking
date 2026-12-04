@@ -8,5 +8,14 @@
       "database_name": "smart-picking-db",
       "database_id": "515f1a0b-c3e5-49db-a905-e99c70fb05e0"
     }
-  ]
+  ],
+  "previews": {
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "smart-picking-test-db",
+        "database_id": "2b1b4d38-649e-4225-8fc4-7bbcd2a9e7c5"
+      }
+    ]
+  }
 }
