@@ -21,13 +21,18 @@ small,.muted{color:#617487}
 .hidden{display:none}
 .error{color:#a21d1d}
 h1,h2,h3{margin:8px 0}
+.inventory-table{overflow:auto;max-height:70vh}
+.inventory-table table{border-collapse:collapse;width:100%;font-size:14px}
+.inventory-table th,.inventory-table td{border-bottom:1px solid #dbe3eb;padding:9px;text-align:right;white-space:nowrap}
+.inventory-table th{position:sticky;top:0;background:#e7eef3}
+.inventory-warning{color:#a21d1d;font-weight:bold}
 @media print{header,button,input,.noPrint{display:none!important}body{background:white}}
 </style>
 </head>
 <body>
 <header>
 <h1>Smart Picking</h1>
-<p>نظام التجهيز الذكي — نسخة اختبار مشتركة</p>
+<p>نظام التجهيز الذكي — V2 / نسخة تطوير</p>
 </header>
 <main>
 <section id="login">
@@ -50,6 +55,17 @@ h1,h2,h3{margin:8px 0}
 <div id="carts" class="grid"></div>
 </section>
 <section id="work"></section>
+<section class="noPrint">
+<button onclick="toggleInventory()">المخزون والاحتياج الصباحي</button>
+<div id="inventoryPanel" class="hidden">
+<h2>لوحة المخزون — قراءة فقط</h2>
+<p>الربط مع زد غير مفعل. الطلبات المسجلة ليست مبيعات مؤكدة. الصفر لا يعني عدم وجود مبيعات. الكميات غير المجرودة تظهر بعلامة —.</p>
+<input id="inventorySearch" placeholder="الاسم أو SKU أو العائلة أو الموقع" oninput="renderInventory()" style="width:95%">
+<label><input id="inventoryAlerts" type="checkbox" onchange="renderInventory()"> الحالات التي تحتاج متابعة فقط</label>
+<p id="inventoryStatus" role="status"></p>
+<div class="inventory-table"><table><thead><tr id="inventoryHead"></tr></thead><tbody id="inventoryBody"></tbody></table></div>
+</div>
+</section>
 </div>
 </main>
 <script>
@@ -108,6 +124,33 @@ say(result.message||'تم بنجاح');
 finally{busy=false;await refresh()}
 }
 
+let inventoryRows=[],inventoryOpen=false,inventoryBusy=false;
+const inventoryColumns=[
+['name','المنتج'],['sku','SKU'],['family','العائلة'],['zone','المنطقة'],['shelf_location','موقع الرف'],['shelf_capacity','السعة'],['actual_need','الاحتياج المسجل'],['target_qty','المستهدف مع الاحتياط'],['shelf_qty','الرف'],['reserve_qty','الاحتياطي'],['active_target','مستهدف الرف'],['remaining_pct','المتبقي %'],['prepare_qty','تجهيز إضافي'],['refill_qty','تعبئة متاحة'],['alert_status','الحالة']
+];
+const inventoryLabels={NOT_COUNTED:'غير مجرود',CRITICAL_SHORTAGE:'نقص عاجل',SET_CAPACITY:'حدد سعة الرف',URGENT_REFILL:'تعبئة عاجلة',RESERVE_EMPTY:'الاحتياطي فارغ',LOW_STOCK:'انخفاض الرف',PREPARE_MORE:'تجهيز إضافي',OK:'كافٍ وفق البيانات المسجلة'};
+function toggleInventory(){
+inventoryOpen=!inventoryOpen;
+$('inventoryPanel').classList.toggle('hidden',!inventoryOpen);
+if(inventoryOpen)loadInventory();
+}
+async function loadInventory(){
+if(!inventoryOpen||inventoryBusy)return;
+inventoryBusy=true;
+try{
+const data=await api('inventory-v2');
+inventoryRows=data.rows;
+renderInventory();
+$('inventoryStatus').textContent='عدد المنتجات: '+inventoryRows.length+' | آخر تحديث: '+new Date().toLocaleTimeString('ar-SA',{timeZone:'Asia/Riyadh'});
+}catch(e){$('inventoryStatus').textContent='تعذر التحديث؛ البيانات المعروضة قديمة أو غير متاحة: '+e.message}
+finally{inventoryBusy=false}
+}
+function renderInventory(){
+const q=$('inventorySearch').value.trim().toLowerCase();
+const filtered=inventoryRows.filter(r=>(!$('inventoryAlerts').checked||r.alert_status!=='OK')&&[r.name,r.sku,r.family,r.zone,r.shelf_location].some(v=>String(v??'').toLowerCase().includes(q)));
+$('inventoryHead').innerHTML=inventoryColumns.map(c=>'<th>'+esc(c[1])+'</th>').join('');
+$('inventoryBody').innerHTML=filtered.map(r=>'<tr>'+inventoryColumns.map(c=>'<td'+(c[0]==='alert_status'&&r.alert_status!=='OK'?' class="inventory-warning"':'')+'>'+esc(c[0]==='alert_status'?(inventoryLabels[r[c[0]]]||r[c[0]]||'—'):(r[c[0]]??'—'))+'</td>').join('')+'</tr>').join('');
+}
 function demo(){action('demo')}
 function assign(){action('assign',{cart:selected,version:state.carts[selected].version})}
 function papers(){action('papers',{cart:selected,version:state.carts[selected].version})}
@@ -147,7 +190,7 @@ h+='<button onclick="papers()" '+(c.papers?'disabled':'')+'>'+(c.papers?'تم ت
 
 const p=c.products.find(p=>!c.done.includes(p.sku));
 if(p){
-h+='<h2>'+esc(p.name)+' — خذ '+p.total+' حبة</h2><small>SKU: '+esc(p.sku)+'</small>';
+h+='<h2>'+esc(p.name)+' — خذ '+p.total+' حبة</h2><small>SKU: '+esc(p.sku)+'</small><p>'+esc(p.family||'منتج تجريبي أو غير معرف')+' | '+esc(p.location||'الموقع غير محدد')+'</p>';
 h+='<div class="grid">'+p.bins.map((n,i)=>
 '<div class="bin '+(n?'active':'')+'">'+selected+String(i+1).padStart(2,'0')+'<h2>'+(n||'—')+'</h2></div>').join('')+'</div>';
 h+='<button onclick="nextProduct()">تم توزيع المنتج</button>';
@@ -158,7 +201,7 @@ h+='<h2>اكتمل التجميع</h2><button onclick="handoff()" '+(c.papers?''
 }
 $('work').innerHTML=h;
 }
-setInterval(()=>{if(!$('app').classList.contains('hidden'))refresh()},6000);
+setInterval(()=>{if(!$('app').classList.contains('hidden')){refresh();if(inventoryOpen)loadInventory()}},6000);
 </script>
 </body>
 </html>`;
@@ -245,6 +288,10 @@ return json({error:'يلزم تسجيل الدخول'},401);
 
 if(!db)return json({error:'قاعدة البيانات DB غير مرتبطة'},500);
 
+if(path==='inventory-v2'&&request.method==='GET'){
+const result=await db.prepare("SELECT c.sku,c.name,c.family,c.zone,c.shelf_location,c.shelf_capacity,m.actual_need,m.target_qty,m.shelf_qty,m.reserve_qty,m.active_target,m.remaining_pct,m.refill_qty,m.alert_status,p.prepare_qty FROM sp2_catalog c LEFT JOIN sp2_shelf_monitor m ON m.sku=c.sku LEFT JOIN sp2_morning_plan p ON p.sku=c.sku ORDER BY c.sequence,c.sku").all();
+return json({rows:result.results});
+}
 await initDB(db);
 
 if(path==='state'&&request.method==='GET'){
@@ -253,6 +300,11 @@ db.prepare("SELECT COUNT(*) AS n FROM orders WHERE status='pending'"),
 db.prepare("SELECT * FROM carts ORDER BY id"),
 db.prepare("SELECT id,items,cart_id FROM orders WHERE status IN ('picking','packing') ORDER BY created_at,id")
 ]);
+let locations=new Map();
+try{
+const catalog=await db.prepare("SELECT sku,name,family,zone,sequence,shelf_location FROM sp2_catalog").all();
+locations=new Map(catalog.results.map(p=>[p.sku,p]));
+}catch(e){console.error('Catalog unavailable',e)}
 const carts={};
 for(const c of snapshot[1].results){
 const orders=snapshot[2].results.filter(o=>o.cart_id===c.id).map(o=>({id:o.id,items:JSON.parse(o.items)}));
@@ -273,7 +325,10 @@ version:c.version,
 papers:!!c.papers_confirmed,
 done:JSON.parse(c.done||'[]'),
 orders,
-products:[...products.values()]
+products:[...products.values()].map(p=>{
+const loc=locations.get(p.sku);
+return {...p,family:loc?.family??null,location:loc?.shelf_location||loc?.zone||null,sequence:loc?.sequence??999999};
+}).sort((a,b)=>a.sequence-b.sequence||String(a.sku).localeCompare(String(b.sku)))
 };
 }
 return json({pending:snapshot[0].results[0].n,carts});
