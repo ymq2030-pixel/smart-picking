@@ -1,5 +1,12 @@
 {
   "name": "smart-picking",
   "main": "worker.js",
-  "compatibility_date": "2026-12-04"
+  "compatibility_date": "2026-12-04",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "smart-picking-db",
+      "database_id": "515f1a0b-c3e5-49db-a905-e99c70fb05e0"
+    }
+  ]
 }
