@@ -5,48 +5,69 @@ const HTML = `<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Smart Picking</title>
 <style>
+:root{--ink:#182c28;--muted:#64756e;--line:#dfe7e1;--green:#164e40;--bg:#f4f6f2}
 *{box-sizing:border-box}
-body{font:17px Tahoma,Arial;background:#f1f5f9;color:#172b40;margin:0}
-header{background:#12354a;color:white;padding:20px}
-main{max-width:980px;margin:auto;padding:14px}
-section{background:white;padding:16px;border-radius:14px;margin:12px 0}
-button,input,select{font:inherit;padding:12px;border:1px solid #ccd5df;border-radius:9px;margin:5px}
-button{background:#155e75;color:white;cursor:pointer}
-button:disabled{opacity:.4}
-.secondary{background:#e7eef3;color:#17364a}
-.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.bin{padding:14px 4px;text-align:center;background:#eef2f6;border-radius:9px;overflow-wrap:anywhere}
-.active{background:#d1fae5;color:#065f46}
-small,.muted{color:#617487}
-.hidden{display:none}
+body{font:16px system-ui,Tahoma,Arial,sans-serif;background:var(--bg);color:var(--ink);margin:0;line-height:1.55}
+header{background:#183c32;color:white;padding:22px max(18px,calc((100vw - 1120px)/2));border-bottom:3px solid #b9a477}
+header h1{font-size:25px;letter-spacing:.3px;margin:0}
+header p{color:#d5e2d9;font-size:13px;margin:5px 0 0}
+main{max-width:1120px;margin:auto;padding:16px}
+section{background:white;padding:18px;border:1px solid var(--line);border-radius:16px;margin:12px 0}
+button,input,select{font:inherit;padding:11px 14px;border:1px solid #cbd8cf;border-radius:10px;margin:4px;max-width:100%}
+button{background:var(--green);color:white;cursor:pointer;font-weight:650;min-height:44px}
+button:disabled{opacity:.45}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #b9a477;outline-offset:2px}
+.secondary{background:#eef3ed;color:var(--green)}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.bin{padding:14px 4px;text-align:center;background:#f0f4ef;border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
+.active{background:#dceee2;color:#164e40;border-color:#91b7a1}
+small,.muted{color:var(--muted);font-size:13px}
+.hidden{display:none!important}
 .error{color:#a21d1d}
-h1,h2,h3{margin:8px 0}
-.inventory-table{overflow:auto;max-height:70vh}
-.inventory-table table{border-collapse:collapse;width:100%;font-size:14px}
-.inventory-table th,.inventory-table td{border-bottom:1px solid #dbe3eb;padding:9px;text-align:right;white-space:nowrap}
-.inventory-table th{position:sticky;top:0;background:#e7eef3}
-.inventory-warning{color:#a21d1d;font-weight:bold}
-@media print{header,button,input,.noPrint{display:none!important}body{background:white}}
+h1,h2,h3{margin:6px 0 12px}h2{font-size:21px}h3{font-size:17px}
+.nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.nav button{margin:0;background:white;color:var(--green);border-color:var(--line)}
+.nav button[aria-selected="true"]{background:var(--green);color:white}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.toolbar button{margin:0}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+.kpi{border:1px solid var(--line);background:#f8faf7;padding:12px;border-radius:12px;min-width:0}
+.kpi strong{display:block;font-size:25px;font-variant-numeric:tabular-nums}.kpi span{font-size:12px;color:var(--muted)}
+.notice{background:#f8f4e9;border:1px solid #e8dec6;border-radius:10px;padding:10px 12px;font-size:13px;color:#67542c}
+.filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}.filters input[type=search]{flex:1;min-width:180px;margin:0}.filters select{margin:0}
+.inventory-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.product-card{border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0;overflow-wrap:anywhere}
+.product-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.product-top h3{margin:0}
+.status{font-size:12px;padding:4px 8px;border-radius:7px;background:#edf1ec;color:#52635a;white-space:nowrap}
+.status.critical{background:#fce7e6;color:#a21d1d}.status.attention{background:#fff0d7;color:#84510c}.status.good{background:#e2f0e5;color:#1c6343}
+.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.metric{background:#f5f7f3;padding:8px;border-radius:8px}.metric span{display:block;font-size:12px;color:var(--muted)}.metric strong{font-size:21px;font-variant-numeric:tabular-nums}
+.track{height:7px;background:#e7ece6;border-radius:6px;overflow:hidden;margin:5px 0}.track div{height:100%;background:#43876a}.track.low div{background:#b45332}
+.product-card details{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}.product-card summary{cursor:pointer;color:var(--green);font-size:13px}
+.cart-button{background:#f0f4ef;color:var(--ink);border:1px solid var(--line);margin:0;padding:12px 4px}.cart-button[aria-pressed="true"]{background:var(--green);color:white}
+.cart-button strong{font-size:22px;display:block}.cart-button span{font-size:12px}
+#login{max-width:420px;margin:38px auto}#login input,#login button{width:100%;margin:6px 0}
+#inventoryStatus{font-size:13px;color:var(--muted)}
+@media(max-width:650px){main{padding:12px}section{padding:14px}.inventory-grid{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{gap:5px}.bin{font-size:13px}h2{font-size:19px}}
+@media print{header,button,input,.noPrint,.nav{display:none!important}body{background:white}section{border:0}}
 </style>
 </head>
 <body>
 <header>
 <h1>Smart Picking</h1>
-<p>نظام التجهيز الذكي — V2 / نسخة تطوير</p>
+<p>أرا عود | إدارة عمليات المستودع · نسخة اختبار V2</p>
 </header>
 <main>
 <section id="login">
-<h2>تسجيل الدخول</h2>
+<h2>مرحباً بك</h2><p class="muted">سجّل الدخول إلى مساحة عمل المستودع.</p>
 <input id="password" type="password" placeholder="كلمة مرور المستودع" autocomplete="current-password" style="width:95%">
 <button onclick="login()">دخول</button>
 <p id="loginMsg" class="error"></p>
 </section>
 <div id="app" class="hidden">
+<nav class="nav noPrint" aria-label="أقسام النظام"><button id="navCarts" aria-selected="true" onclick="showPage(false)">العربات والتجميع</button><button id="navInventory" aria-selected="false" onclick="showPage(true)">المخزون والاحتياج</button></nav>
+<div id="cartPage">
 <section class="noPrint">
-<h2 id="pending">بانتظار التجهيز: 0</h2>
-<button onclick="demo()">تحميل 24 طلباً تجريبياً</button>
-<button onclick="refresh()">تحديث</button>
-<button class="secondary" onclick="logout()">خروج</button>
+<h2>عمليات التجهيز</h2><div class="kpis" id="cartKpis"></div><h3 id="pending">بانتظار التجهيز: 0</h3><div class="toolbar"><button onclick="demo()">تحميل طلبات تجريبية</button><button class="secondary" onclick="refresh()">تحديث</button><button class="secondary" onclick="logout()">خروج</button></div>
 <p id="msg"></p>
 <small>البيانات التجريبية مشتركة بين الأجهزة. الربط مع زد غير مفعل.</small>
 </section>
@@ -54,23 +75,21 @@ h1,h2,h3{margin:8px 0}
 <h2>العربات</h2>
 <div id="carts" class="grid"></div>
 </section>
-<section id="work"></section>
-<section class="noPrint">
-<button onclick="toggleInventory()">المخزون والاحتياج الصباحي</button>
-<div id="inventoryPanel" class="hidden">
-<h2>لوحة المخزون — قراءة فقط</h2>
-<p>الربط مع زد غير مفعل. الطلبات المسجلة ليست مبيعات مؤكدة. الصفر لا يعني عدم وجود مبيعات. الكميات غير المجرودة تظهر بعلامة —.</p>
-<input id="inventorySearch" placeholder="الاسم أو SKU أو العائلة أو الموقع" oninput="renderInventory()" style="width:95%">
+<section id="work"></section></div>
+<section id="inventoryPanel" class="hidden noPrint">
+<h2>المخزون والاحتياج الصباحي</h2><p class="muted">متابعة الكميات · قراءة فقط</p>
+<div class="notice">نسخة اختبار. الربط مع زد غير مفعل. الأرقام ليست مبيعات مؤكدة، والرمز — يعني أن الكمية غير مسجلة أو غير متاحة.</div>
+<div class="kpis" id="inventoryKpis"></div>
+<div class="filters"><input type="search" id="inventorySearch" placeholder="ابحث عن منتج أو موقع أو SKU" oninput="renderInventory()"><select id="inventoryFamily" aria-label="العائلة" onchange="renderInventory()"><option value="">كل العائلات</option></select></div>
 <label><input id="inventoryAlerts" type="checkbox" onchange="renderInventory()"> الحالات التي تحتاج متابعة فقط</label>
 <p id="inventoryStatus" role="status"></p>
-<div class="inventory-table"><table><thead><tr id="inventoryHead"></tr></thead><tbody id="inventoryBody"></tbody></table></div>
-</div>
+<div class="inventory-grid" id="inventoryBody"></div><div class="toolbar"><button class="secondary" onclick="logout()">خروج</button></div>
 </section>
 </div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let state=null,selected='A',busy=false;
+let state=null,selected='A',busy=false,refreshBusy=false;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 async function api(path,body){
@@ -101,9 +120,12 @@ try{await api('logout',{})}finally{location.reload()}
 function say(s){$('msg').textContent=s}
 
 async function refresh(){
-if(busy)return;
+if(busy||refreshBusy)return;
+refreshBusy=true;
 try{
-state=await api('state');
+const next=await api('state');
+if(busy)return;
+state=next;
 $('pending').textContent='بانتظار التجهيز: '+state.pending;
 render();
 }catch(e){
@@ -111,11 +133,11 @@ if(e.message.includes('تسجيل')){
 $('app').classList.add('hidden');
 $('login').classList.remove('hidden');
 }else{say(e.message)}
-}
+}finally{refreshBusy=false}
 }
 
 async function action(path,data={}){
-if(busy)return;
+if(busy||refreshBusy)return;
 busy=true;
 try{
 const result=await api(path,data);
@@ -129,10 +151,13 @@ const inventoryColumns=[
 ['name','المنتج'],['sku','SKU'],['family','العائلة'],['zone','المنطقة'],['shelf_location','موقع الرف'],['shelf_capacity','السعة'],['actual_need','الاحتياج المسجل'],['target_qty','المستهدف مع الاحتياط'],['shelf_qty','الرف'],['reserve_qty','الاحتياطي'],['active_target','مستهدف الرف'],['remaining_pct','المتبقي %'],['prepare_qty','تجهيز إضافي'],['refill_qty','تعبئة متاحة'],['alert_status','الحالة']
 ];
 const inventoryLabels={NOT_COUNTED:'غير مجرود',CRITICAL_SHORTAGE:'نقص عاجل',SET_CAPACITY:'حدد سعة الرف',URGENT_REFILL:'تعبئة عاجلة',RESERVE_EMPTY:'الاحتياطي فارغ',LOW_STOCK:'انخفاض الرف',PREPARE_MORE:'تجهيز إضافي',OK:'كافٍ وفق البيانات المسجلة'};
-function toggleInventory(){
-inventoryOpen=!inventoryOpen;
-$('inventoryPanel').classList.toggle('hidden',!inventoryOpen);
-if(inventoryOpen)loadInventory();
+function showPage(open){
+inventoryOpen=open;
+$('inventoryPanel').classList.toggle('hidden',!open);
+$('cartPage').classList.toggle('hidden',open);
+$('navCarts').setAttribute('aria-selected',String(!open));
+$('navInventory').setAttribute('aria-selected',String(open));
+if(open)loadInventory();else refresh();
 }
 async function loadInventory(){
 if(!inventoryOpen||inventoryBusy)return;
@@ -140,16 +165,27 @@ inventoryBusy=true;
 try{
 const data=await api('inventory-v2');
 inventoryRows=data.rows;
+const family=$('inventoryFamily'), previous=family.value;
+const families=[...new Set(inventoryRows.map(r=>r.family).filter(Boolean))];
+family.innerHTML='<option value="">كل العائلات</option>'+families.map(f=>'<option value="'+esc(f)+'">'+esc(f)+'</option>').join('');
+if(families.includes(previous))family.value=previous;
 renderInventory();
 $('inventoryStatus').textContent='عدد المنتجات: '+inventoryRows.length+' | آخر تحديث: '+new Date().toLocaleTimeString('ar-SA',{timeZone:'Asia/Riyadh'});
 }catch(e){$('inventoryStatus').textContent='تعذر التحديث؛ البيانات المعروضة قديمة أو غير متاحة: '+e.message}
 finally{inventoryBusy=false}
 }
+function metric(label,value){return '<div class="metric"><span>'+esc(label)+'</span><strong>'+esc(value??'—')+'</strong></div>'}
+function kpi(label,value){return '<div class="kpi"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></div>'}
 function renderInventory(){
-const q=$('inventorySearch').value.trim().toLowerCase();
-const filtered=inventoryRows.filter(r=>(!$('inventoryAlerts').checked||r.alert_status!=='OK')&&[r.name,r.sku,r.family,r.zone,r.shelf_location].some(v=>String(v??'').toLowerCase().includes(q)));
-$('inventoryHead').innerHTML=inventoryColumns.map(c=>'<th>'+esc(c[1])+'</th>').join('');
-$('inventoryBody').innerHTML=filtered.map(r=>'<tr>'+inventoryColumns.map(c=>'<td'+(c[0]==='alert_status'&&r.alert_status!=='OK'?' class="inventory-warning"':'')+'>'+esc(c[0]==='alert_status'?(inventoryLabels[r[c[0]]]||r[c[0]]||'—'):(r[c[0]]??'—'))+'</td>').join('')+'</tr>').join('');
+const q=$('inventorySearch').value.trim().toLowerCase(),family=$('inventoryFamily').value;
+const filtered=inventoryRows.filter(r=>(!family||r.family===family)&&(!$('inventoryAlerts').checked||r.alert_status!=='OK')&&[r.name,r.sku,r.family,r.zone,r.shelf_location].some(v=>String(v??'').toLowerCase().includes(q)));
+$('inventoryKpis').innerHTML=kpi('المنتجات',inventoryRows.length)+kpi('نقص عاجل',inventoryRows.filter(r=>r.alert_status==='CRITICAL_SHORTAGE').length)+kpi('تحتاج تعبئة',inventoryRows.filter(r=>['URGENT_REFILL','LOW_STOCK'].includes(r.alert_status)).length)+kpi('غير مجرود',inventoryRows.filter(r=>r.alert_status==='NOT_COUNTED').length);
+const opened=new Set(Array.from($('inventoryBody').querySelectorAll('details[open]')).map(d=>d.dataset.sku));
+$('inventoryBody').innerHTML=filtered.map(r=>{
+const status=r.alert_status, tone=['CRITICAL_SHORTAGE','RESERVE_EMPTY'].includes(status)?'critical':['URGENT_REFILL','LOW_STOCK','PREPARE_MORE'].includes(status)?'attention':status==='OK'?'good':'';
+const percent=r.remaining_pct==null?null:Math.max(0,Math.min(100,Number(r.remaining_pct)||0));
+return '<article class="product-card"><div class="product-top"><h3>'+esc(r.name)+'</h3><span class="status '+tone+'">'+esc(inventoryLabels[status]||status||'غير متاح')+'</span></div><small>'+esc(r.family)+' · '+esc(r.shelf_location||r.zone||'الموقع غير محدد')+' · '+esc(r.sku)+'</small><div class="metrics">'+metric('الرف',r.shelf_qty)+metric('الاحتياطي',r.reserve_qty)+metric('تعبئة متاحة',r.refill_qty)+metric('تجهيز إضافي',r.prepare_qty)+'</div><small>المتبقي من مستهدف الرف: '+esc(r.remaining_pct==null?'—':r.remaining_pct+'%')+'</small>'+(percent===null?'':'<div class="track '+(percent<=20?'low':'')+'"><div style="width:'+percent+'%"></div></div>')+'<details data-sku="'+esc(r.sku)+'" '+(opened.has(String(r.sku))?'open':'')+'><summary>تفاصيل الاحتياج والموقع</summary><div class="metrics">'+metric('الاحتياج المسجل',r.actual_need)+metric('المستهدف مع الاحتياط',r.target_qty)+metric('مستهدف الرف',r.active_target)+metric('سعة الرف',r.shelf_capacity)+'</div></details></article>';
+}).join('')||'<p class="muted">لا توجد منتجات مطابقة.</p>';
 }
 function demo(){action('demo')}
 function assign(){action('assign',{cart:selected,version:state.carts[selected].version})}
@@ -168,8 +204,10 @@ action('release',{cart:selected,version:state.carts[selected].version});
 function render(){
 if(!state)return;
 const labels={empty:'فارغة',picking:'تجميع',packing:'تغليف'};
+const cs=Object.values(state.carts);
+$('cartKpis').innerHTML=kpi('بانتظار التجهيز',state.pending)+kpi('عربات فارغة',cs.filter(c=>c.status==='empty').length)+kpi('عربات التجميع',cs.filter(c=>c.status==='picking').length)+kpi('عربات التغليف',cs.filter(c=>c.status==='packing').length);
 $('carts').innerHTML=Object.entries(state.carts).map(([id,c])=>
-'<button onclick="selected=\\''+id+'\\';render()">'+id+'<br>'+labels[c.status]+'<br>'+c.orders.length+' طلب</button>').join('');
+'<button class="cart-button" aria-pressed="'+String(id===selected)+'" onclick="selected=\\''+id+'\\';render()"><strong>'+id+'</strong><span>'+labels[c.status]+'</span><br><span>'+c.orders.length+' / 12</span></button>').join('');
 
 const c=state.carts[selected];
 let h='<h2>العربة '+selected+'</h2>';
