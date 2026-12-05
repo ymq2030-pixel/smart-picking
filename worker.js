@@ -47,6 +47,12 @@ h1,h2,h3{margin:6px 0 12px}h2{font-size:21px}h3{font-size:17px}
 .cart-button strong{font-size:22px;display:block}.cart-button span{font-size:12px}
 #login{max-width:420px;margin:38px auto}#login input,#login button{width:100%;margin:6px 0}
 #inventoryStatus{font-size:13px;color:var(--muted)}
+.inventory-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:16px 0}
+.inventory-tabs button{margin:0;background:#f0f4ef;color:var(--green);border:1px solid var(--line);text-align:right}
+.inventory-tabs button[aria-pressed="true"]{background:var(--green);color:white}
+.task-amount{background:#e5eee7;border-radius:12px;padding:14px;margin:12px 0;color:var(--green)}.task-amount strong{display:block;font-size:30px}
+.plan-tools{border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0}.plan-tools input{max-width:100%;margin:4px 0}
+@media(min-width:800px){.inventory-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .workspace-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:22px 0}
 .workspace{display:block;text-align:right;background:white;color:var(--ink);border:1px solid var(--line);padding:24px;margin:0;border-radius:16px;min-height:200px}
 .workspace strong{display:block;font-size:23px;margin:14px 0 7px;color:var(--green)}.workspace span{display:block;font-size:14px;color:var(--muted);font-weight:400}.workspace .enter{color:var(--green);font-weight:700;margin-top:22px}
@@ -95,8 +101,16 @@ h1,h2,h3{margin:6px 0 12px}h2{font-size:21px}h3{font-size:17px}
 <h2>المخزون والاحتياج الصباحي</h2><p class="muted">متابعة الكميات · قراءة فقط</p>
 <div class="notice">نسخة اختبار. الربط مع زد غير مفعل. الأرقام ليست مبيعات مؤكدة، والرمز — يعني أن الكمية غير مسجلة أو غير متاحة.</div>
 <div class="kpis" id="inventoryKpis"></div>
+<div class="inventory-tabs" aria-label="مهام المخزون">
+<button id="inv-morning" aria-pressed="true" onclick="setInventoryMode('morning')">احتياج بداية الدوام</button>
+<button id="inv-refill" aria-pressed="false" onclick="setInventoryMode('refill')">إعادة تعبئة الرفوف</button>
+<button id="inv-production" aria-pressed="false" onclick="setInventoryMode('production')">تجهيز مخزون إضافي</button>
+<button id="inv-all" aria-pressed="false" onclick="setInventoryMode('all')">جميع المنتجات</button>
+</div>
+<div id="planTools" class="plan-tools"><label for="planDate">تاريخ الخطة</label><br><input id="planDate" type="date" onchange="changePlanDate()"><p class="muted" id="forecastNotice"></p></div>
+<p id="inventoryModeHelp" class="muted"></p>
 <div class="filters"><input type="search" id="inventorySearch" placeholder="ابحث عن منتج أو موقع أو SKU" oninput="renderInventory()"><select id="inventoryFamily" aria-label="العائلة" onchange="renderInventory()"><option value="">كل العائلات</option></select></div>
-<label><input id="inventoryAlerts" type="checkbox" onchange="renderInventory()"> الحالات التي تحتاج متابعة فقط</label>
+<label id="inventoryAlertsLabel"><input id="inventoryAlerts" type="checkbox" onchange="renderInventory()"> الحالات التي تحتاج متابعة فقط</label>
 <p id="inventoryStatus" role="status"></p>
 <div class="inventory-grid" id="inventoryBody"></div><div class="toolbar"><button class="secondary" onclick="logout()">خروج</button></div>
 </section>
@@ -161,7 +175,7 @@ say(result.message||'تم بنجاح');
 finally{busy=false;await refresh()}
 }
 
-let inventoryRows=[],inventoryOpen=false,inventoryBusy=false,currentPage='home';
+let inventoryRows=[],inventoryOpen=false,inventoryBusy=false,currentPage='home',inventoryMode='morning',forecastInfo=null,inventoryLoadedDate='',inventoryReload=false;
 const inventoryColumns=[
 ['name','المنتج'],['sku','SKU'],['family','العائلة'],['zone','المنطقة'],['shelf_location','موقع الرف'],['shelf_capacity','السعة'],['actual_need','الاحتياج المسجل'],['target_qty','المستهدف مع الاحتياط'],['shelf_qty','الرف'],['reserve_qty','الاحتياطي'],['active_target','مستهدف الرف'],['remaining_pct','المتبقي %'],['prepare_qty','تجهيز إضافي'],['refill_qty','تعبئة متاحة'],['alert_status','الحالة']
 ];
@@ -182,15 +196,36 @@ $('demoButton').classList.toggle('hidden',page!=='picking');
 $('pending').classList.toggle('hidden',page!=='picking');
 $('msg').textContent='';
 window.scrollTo(0,0);
-if(inventoryOpen)loadInventory();
+if(inventoryOpen){
+if(!$('planDate').value)$('planDate').value=new Date(Date.now()+3*3600000).toISOString().slice(0,10);
+setInventoryMode(inventoryMode);
+loadInventory();
+}
 else if(cartsOpen){render();refresh()}
 }
+function setInventoryMode(mode){
+if(!['morning','refill','production','all'].includes(mode))return;
+inventoryMode=mode;
+for(const key of ['morning','refill','production','all'])$('inv-'+key).setAttribute('aria-pressed',String(key===mode));
+$('planTools').classList.toggle('hidden',mode!=='morning');
+$('inventoryAlertsLabel').classList.toggle('hidden',mode!=='all');
+$('inventoryModeHelp').textContent=({morning:'خطة استرشادية من التاريخ المقابل في الموسم السابق. الطلب المسجل الحالي يظهر منفصلاً؛ لا نجمعهما لتجنب التكرار.',refill:'الكمية المتاحة للنقل من الاحتياطي إلى الرف حسب المستهدف الحالي. الحالات العاجلة أولاً.',production:'الكمية الإضافية المطلوب تجهيزها لتغطية الطلب المسجل والاحتياط. القائمة للمتابعة فقط.',all:'عرض جميع المنتجات وحالة كل منتج.'})[mode];
+renderInventory();
+}
+function changePlanDate(){
+forecastInfo=null;inventoryLoadedDate='';$('forecastNotice').textContent='جاري تحميل الخطة…';renderInventory();loadInventory();
+}
 async function loadInventory(){
-if(!inventoryOpen||inventoryBusy)return;
+if(!inventoryOpen)return;
+if(inventoryBusy){inventoryReload=true;return}
 inventoryBusy=true;
+const requestedDate=$('planDate').value;
 try{
-const data=await api('inventory-v2');
+const data=await api('inventory-v2?day='+encodeURIComponent(requestedDate));
+if(requestedDate!==$('planDate').value){inventoryReload=true;return}
 inventoryRows=data.rows;
+forecastInfo=data.forecast;
+inventoryLoadedDate=requestedDate;
 const family=$('inventoryFamily'), previous=family.value;
 const families=[...new Set(inventoryRows.map(r=>r.family).filter(Boolean))];
 family.innerHTML='<option value="">كل العائلات</option>'+families.map(f=>'<option value="'+esc(f)+'">'+esc(f)+'</option>').join('');
@@ -198,18 +233,45 @@ if(families.includes(previous))family.value=previous;
 renderInventory();
 $('inventoryStatus').textContent='عدد المنتجات: '+inventoryRows.length+' | آخر تحديث: '+new Date().toLocaleTimeString('ar-SA',{timeZone:'Asia/Riyadh'});
 }catch(e){if(e.message.includes('تسجيل')){$('app').classList.add('hidden');$('login').classList.remove('hidden')}else $('inventoryStatus').textContent='تعذر التحديث؛ البيانات المعروضة قديمة أو غير متاحة: '+e.message}
-finally{inventoryBusy=false}
+finally{inventoryBusy=false;if(inventoryReload){inventoryReload=false;if(inventoryOpen)loadInventory()}}
 }
 function metric(label,value){return '<div class="metric"><span>'+esc(label)+'</span><strong>'+esc(value??'—')+'</strong></div>'}
 function kpi(label,value){return '<div class="kpi"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></div>'}
 function renderInventory(){
 const q=$('inventorySearch').value.trim().toLowerCase(),family=$('inventoryFamily').value;
-const filtered=inventoryRows.filter(r=>(!family||r.family===family)&&(!$('inventoryAlerts').checked||r.alert_status!=='OK')&&[r.name,r.sku,r.family,r.zone,r.shelf_location].some(v=>String(v??'').toLowerCase().includes(q)));
-$('inventoryKpis').innerHTML=kpi('المنتجات',inventoryRows.length)+kpi('نقص عاجل',inventoryRows.filter(r=>r.alert_status==='CRITICAL_SHORTAGE').length)+kpi('تحتاج تعبئة',inventoryRows.filter(r=>['URGENT_REFILL','LOW_STOCK'].includes(r.alert_status)).length)+kpi('غير مجرود',inventoryRows.filter(r=>r.alert_status==='NOT_COUNTED').length);
+let filtered=inventoryRows.filter(r=>(!family||r.family===family)&&(inventoryMode!=='all'||!$('inventoryAlerts').checked||r.alert_status!=='OK')&&[r.name,r.sku,r.family,r.zone,r.shelf_location].some(v=>String(v??'').toLowerCase().includes(q)));
+const sum=(rows,key)=>rows.reduce((n,r)=>n+(Number(r[key])||0),0);
+const refill=inventoryRows.filter(r=>r.refill_qty>0), production=inventoryRows.filter(r=>r.prepare_qty>0);
+const urgency=r=>['CRITICAL_SHORTAGE','RESERVE_EMPTY'].includes(r.alert_status)?0:['URGENT_REFILL','LOW_STOCK'].includes(r.alert_status)?1:2;
+if(inventoryMode==='refill')filtered=filtered.filter(r=>r.refill_qty>0).sort((a,b)=>urgency(a)-urgency(b));
+if(inventoryMode==='production')filtered=filtered.filter(r=>r.prepare_qty>0).sort((a,b)=>urgency(a)-urgency(b));
+const planReady=forecastInfo&&inventoryLoadedDate===$('planDate').value;
+$('forecastNotice').textContent=!planReady?'الخطة غير محملة بعد.':forecastInfo.status==='available'?'توقع تاريخي متاح لـ '+forecastInfo.count+' منتج في هذا التاريخ؛ لا يمثل مبيعات فعلية.':forecastInfo.status==='missing_table'?'بيانات الموسم السابق لم تُحمّل في هذه القاعدة.': 'لا توجد بيانات تاريخية لهذا التاريخ.';
+if(inventoryMode==='morning'){
+const planRows=planReady?inventoryRows.filter(r=>r.forecast_qty!=null):[];
+$('inventoryKpis').innerHTML=kpi('الاحتياج التاريخي',planRows.length?sum(planRows,'forecast_qty'):'—')+kpi('التوقع مع الاحتياط',planRows.length?sum(planRows,'forecast_target'):'—')+kpi('الطلب المسجل الآن',sum(inventoryRows,'actual_need'))+kpi('منتجات بلا جرد',inventoryRows.filter(r=>r.shelf_qty==null).length);
+}else if(inventoryMode==='refill')$('inventoryKpis').innerHTML=kpi('منتجات للتعبئة',refill.length)+kpi('إجمالي النقل (حبة)',sum(refill,'refill_qty'));
+else if(inventoryMode==='production')$('inventoryKpis').innerHTML=kpi('منتجات للتجهيز',production.length)+kpi('إجمالي التجهيز (حبة)',sum(production,'prepare_qty'));
+else $('inventoryKpis').innerHTML=kpi('المنتجات',inventoryRows.length)+kpi('نقص عاجل',inventoryRows.filter(r=>r.alert_status==='CRITICAL_SHORTAGE').length)+kpi('تحتاج تعبئة',refill.length)+kpi('غير مجرود',inventoryRows.filter(r=>r.alert_status==='NOT_COUNTED').length);
 const opened=new Set(Array.from($('inventoryBody').querySelectorAll('details[open]')).map(d=>d.dataset.sku));
 $('inventoryBody').innerHTML=filtered.map(r=>{
 const status=r.alert_status, tone=['CRITICAL_SHORTAGE','RESERVE_EMPTY'].includes(status)?'critical':['URGENT_REFILL','LOW_STOCK','PREPARE_MORE'].includes(status)?'attention':status==='OK'?'good':'';
 const percent=r.remaining_pct==null?null:Math.max(0,Math.min(100,Number(r.remaining_pct)||0));
+const head='<article class="product-card"><div class="product-top"><h3>'+esc(r.name)+'</h3><span class="status '+tone+'">'+esc(inventoryLabels[status]||status||'غير متاح')+'</span></div><small>'+esc(r.family)+' · '+esc(r.shelf_location||r.zone||'الموقع غير محدد')+' · '+esc(r.sku)+'</small>';
+if(inventoryMode==='refill'||inventoryMode==='production'){
+const isRefill=inventoryMode==='refill';
+return head+'<div class="task-amount">'+(isRefill?'انقل إلى الرف':'جهّز كمية إضافية')+'<strong>'+esc((isRefill?r.refill_qty:r.prepare_qty)??'—')+' حبة</strong></div><div class="metrics">'+metric('الرف',r.shelf_qty)+metric('الاحتياطي',r.reserve_qty)+metric('مستهدف الرف',r.active_target)+metric('الطلب المسجل',r.actual_need)+'</div></article>';
+}
+if(inventoryMode==='morning'){
+const forecast=planReady?r.forecast_qty:null,ft=planReady?r.forecast_target:null;
+const sameDay=$('planDate').value===forecastInfo?.today;
+const recommended=ft==null?null:(sameDay?Math.max(ft,r.target_qty??0):ft);
+const counted=r.shelf_qty!=null&&r.reserve_qty!=null;
+const shelfTarget=recommended==null||r.shelf_capacity==null?null:Math.min(recommended,r.shelf_capacity);
+const morningRefill=shelfTarget==null||!counted?null:Math.min(r.reserve_qty,Math.max(0,shelfTarget-r.shelf_qty));
+const morningPrep=recommended==null||!counted?null:Math.max(0,recommended-r.shelf_qty-r.reserve_qty);
+return head+'<div class="metrics">'+metric('توقع الموسم السابق',forecast)+metric('التوقع مع الاحتياط',ft)+metric('الطلب المسجل الآن',r.actual_need)+metric('المستهدف المقترح للخطة',recommended)+metric('تعبئة مقترحة من المتاح',morningRefill)+metric('تجهيز إضافي مقترح',morningPrep)+'</div><small>المخزون المعروض هو الرصيد الحالي وليس رصيد يوم الخطة. التوقع لا يُجمع مع الطلب المسجل.</small></article>';
+}
 return '<article class="product-card"><div class="product-top"><h3>'+esc(r.name)+'</h3><span class="status '+tone+'">'+esc(inventoryLabels[status]||status||'غير متاح')+'</span></div><small>'+esc(r.family)+' · '+esc(r.shelf_location||r.zone||'الموقع غير محدد')+' · '+esc(r.sku)+'</small><div class="metrics">'+metric('الرف',r.shelf_qty)+metric('الاحتياطي',r.reserve_qty)+metric('تعبئة متاحة',r.refill_qty)+metric('تجهيز إضافي',r.prepare_qty)+'</div><small>المتبقي من مستهدف الرف: '+esc(r.remaining_pct==null?'—':r.remaining_pct+'%')+'</small>'+(percent===null?'':'<div class="track '+(percent<=20?'low':'')+'"><div style="width:'+percent+'%"></div></div>')+'<details data-sku="'+esc(r.sku)+'" '+(opened.has(String(r.sku))?'open':'')+'><summary>تفاصيل الاحتياج والموقع</summary><div class="metrics">'+metric('الاحتياج المسجل',r.actual_need)+metric('المستهدف مع الاحتياط',r.target_qty)+metric('مستهدف الرف',r.active_target)+metric('سعة الرف',r.shelf_capacity)+'</div></details></article>';
 }).join('')||'<p class="muted">لا توجد منتجات مطابقة.</p>';
 }
@@ -361,7 +423,18 @@ if(!db)return json({error:'قاعدة البيانات DB غير مرتبطة'},
 
 if(path==='inventory-v2'&&request.method==='GET'){
 const result=await db.prepare("SELECT c.sku,c.name,c.family,c.zone,c.shelf_location,c.shelf_capacity,m.actual_need,m.target_qty,m.shelf_qty,m.reserve_qty,m.active_target,m.remaining_pct,m.refill_qty,m.alert_status,p.prepare_qty FROM sp2_catalog c LEFT JOIN sp2_shelf_monitor m ON m.sku=c.sku LEFT JOIN sp2_morning_plan p ON p.sku=c.sku ORDER BY c.sequence,c.sku").all();
-return json({rows:result.results});
+const today=new Date(Date.now()+3*3600000).toISOString().slice(0,10);
+const day=new URL(request.url).searchParams.get('day')||today;
+if(!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day)||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day)return json({error:'تاريخ الخطة غير صحيح'},400);
+const table=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='sp2_forecast'").first();
+const forecast=new Map();
+if(table){
+const f=await db.prepare("SELECT f.sku,f.base_qty,CAST((f.base_qty*(100+s.buffer_pct)+99)/100 AS INTEGER) AS forecast_target FROM sp2_forecast f JOIN sp2_settings s ON s.id=1 WHERE f.day=?").bind(day).all();
+for(const row of f.results)forecast.set(row.sku,row);
+}
+const rows=result.results.map(row=>({...row,forecast_qty:forecast.get(row.sku)?.base_qty??null,forecast_target:forecast.get(row.sku)?.forecast_target??null}));
+const count=rows.filter(row=>row.forecast_qty!=null).length;
+return json({rows,forecast:{day,today,count,status:!table?'missing_table':count?'available':'no_data'}});
 }
 await initDB(db);
 
