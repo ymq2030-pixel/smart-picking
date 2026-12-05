@@ -108,7 +108,7 @@ h1,h2,h3{margin:6px 0 12px}h2{font-size:21px}h3{font-size:17px}
 <button id="inv-all" aria-pressed="false" onclick="setInventoryMode('all')">جميع المنتجات</button>
 </div>
 <div id="planTools" class="plan-tools"><label for="planDate">تاريخ الخطة</label><br><input id="planDate" type="date" onchange="changePlanDate()"><p class="muted" id="forecastNotice"></p></div>
-<p id="inventoryModeHelp" class="muted"></p>
+<p id="inventoryModeHelp" class="muted"></p><p id="refillMessage" role="status" aria-live="polite"></p>
 <div class="filters"><input type="search" id="inventorySearch" placeholder="ابحث عن منتج أو موقع أو SKU" oninput="renderInventory()"><select id="inventoryFamily" aria-label="العائلة" onchange="renderInventory()"><option value="">كل العائلات</option></select></div>
 <label id="inventoryAlertsLabel"><input id="inventoryAlerts" type="checkbox" onchange="renderInventory()"> الحالات التي تحتاج متابعة فقط</label>
 <p id="inventoryStatus" role="status"></p>
@@ -235,6 +235,28 @@ $('inventoryStatus').textContent='عدد المنتجات: '+inventoryRows.lengt
 }catch(e){if(e.message.includes('تسجيل')){$('app').classList.add('hidden');$('login').classList.remove('hidden')}else $('inventoryStatus').textContent='تعذر التحديث؛ البيانات المعروضة قديمة أو غير متاحة: '+e.message}
 finally{inventoryBusy=false;if(inventoryReload){inventoryReload=false;if(inventoryOpen)loadInventory()}}
 }
+let refillBusy=false;
+const refillOperations=new Map();
+$('inventoryBody').addEventListener('click',async event=>{
+const button=event.target.closest('.refill-confirm');
+if(!button||refillBusy||inventoryMode!=='refill'||currentPage!=='inventory')return;
+const sku=button.dataset.sku,qty=Number(button.dataset.qty),shelf=Number(button.dataset.shelf),reserve=Number(button.dataset.reserve);
+if(!Number.isSafeInteger(qty)||qty<=0)return;
+const row=inventoryRows.find(r=>r.sku===sku);
+if(!row||row.refill_qty!==qty||row.shelf_qty!==shelf||row.reserve_qty!==reserve){$('refillMessage').textContent='تغيرت الكمية؛ حدّث القائمة أولاً.';return}
+if(!confirm('هل نقلت '+qty+' حبة من احتياطي '+row.name+' إلى الرف فعلياً؟'))return;
+refillBusy=true;
+renderInventory();
+const key=JSON.stringify([sku,qty,shelf,reserve]);
+const operation=refillOperations.get(key)||crypto.randomUUID();
+refillOperations.set(key,operation);
+try{
+const result=await api('inventory-refill',{sku,qty,shelf,reserve,operation_id:operation});
+$('refillMessage').textContent=result.message;
+refillOperations.delete(key);
+}catch(e){$('refillMessage').textContent=e.message+' — راجع الكميات قبل إعادة التأكيد.'}
+finally{refillBusy=false;await loadInventory();renderInventory()}
+});
 function metric(label,value){return '<div class="metric"><span>'+esc(label)+'</span><strong>'+esc(value??'—')+'</strong></div>'}
 function kpi(label,value){return '<div class="kpi"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></div>'}
 function renderInventory(){
@@ -260,7 +282,8 @@ const percent=r.remaining_pct==null?null:Math.max(0,Math.min(100,Number(r.remain
 const head='<article class="product-card"><div class="product-top"><h3>'+esc(r.name)+'</h3><span class="status '+tone+'">'+esc(inventoryLabels[status]||status||'غير متاح')+'</span></div><small>'+esc(r.family)+' · '+esc(r.shelf_location||r.zone||'الموقع غير محدد')+' · '+esc(r.sku)+'</small>';
 if(inventoryMode==='refill'||inventoryMode==='production'){
 const isRefill=inventoryMode==='refill';
-return head+'<div class="task-amount">'+(isRefill?'انقل إلى الرف':'جهّز كمية إضافية')+'<strong>'+esc((isRefill?r.refill_qty:r.prepare_qty)??'—')+' حبة</strong></div><div class="metrics">'+metric('الرف',r.shelf_qty)+metric('الاحتياطي',r.reserve_qty)+metric('مستهدف الرف',r.active_target)+metric('الطلب المسجل',r.actual_need)+'</div></article>';
+const confirmButton=isRefill?'<button class="refill-confirm" style="width:100%;margin:4px 0 0" data-sku="'+esc(r.sku)+'" data-qty="'+esc(r.refill_qty)+'" data-shelf="'+esc(r.shelf_qty)+'" data-reserve="'+esc(r.reserve_qty)+'" '+(refillBusy?'disabled':'')+'>✓ تم النقل</button><small>اضغط بعد نقل كامل الكمية فعلياً.</small>':'';
+return head+'<div class="task-amount">'+(isRefill?'انقل إلى الرف':'جهّز كمية إضافية')+'<strong>'+esc((isRefill?r.refill_qty:r.prepare_qty)??'—')+' حبة</strong></div><div class="metrics">'+metric('الرف',r.shelf_qty)+metric('الاحتياطي',r.reserve_qty)+metric('مستهدف الرف',r.active_target)+metric('الطلب المسجل',r.actual_need)+'</div>'+confirmButton+'</article>';
 }
 if(inventoryMode==='morning'){
 const forecast=planReady?r.forecast_qty:null,ft=planReady?r.forecast_target:null;
@@ -435,6 +458,28 @@ for(const row of f.results)forecast.set(row.sku,row);
 const rows=result.results.map(row=>({...row,forecast_qty:forecast.get(row.sku)?.base_qty??null,forecast_target:forecast.get(row.sku)?.forecast_target??null}));
 const count=rows.filter(row=>row.forecast_qty!=null).length;
 return json({rows,forecast:{day,today,count,status:!table?'missing_table':count?'available':'no_data'}});
+}
+if(path==='inventory-refill'&&request.method==='POST'){
+const b=await request.json();
+const {sku,qty,shelf,reserve,operation_id}=b;
+if(typeof sku!=='string'||sku.length>500||!sku||typeof operation_id!=='string'||!/^[a-f0-9-]{36}$/i.test(operation_id)||![qty,shelf,reserve].every(Number.isSafeInteger)||qty<=0||shelf<0||reserve<qty)return json({error:'بيانات النقل غير صحيحة'},400);
+// Same movement ledger schema as the main database. Test DB creates it lazily.
+await db.batch([
+db.prepare("CREATE TABLE IF NOT EXISTS sp2_stock_movements (id INTEGER PRIMARY KEY AUTOINCREMENT,operation_id TEXT NOT NULL UNIQUE,sku TEXT NOT NULL REFERENCES sp2_catalog(sku),movement_type TEXT NOT NULL CHECK(movement_type IN ('opening','picking','refill','production','return','adjustment')),shelf_change INTEGER NOT NULL DEFAULT 0,reserve_change INTEGER NOT NULL DEFAULT 0,employee_id TEXT NOT NULL,cart_id TEXT,order_id TEXT,notes TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+db.prepare("CREATE TRIGGER IF NOT EXISTS sp2_movement_apply AFTER INSERT ON sp2_stock_movements BEGIN SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM sp2_stock WHERE sku=NEW.sku) THEN RAISE(ABORT,'STOCK_NOT_COUNTED') END; SELECT CASE WHEN NEW.movement_type='refill' AND (NEW.shelf_change<=0 OR NEW.reserve_change<>-NEW.shelf_change) THEN RAISE(ABORT,'INVALID_REFILL') END; SELECT CASE WHEN NEW.movement_type='picking' AND (NEW.shelf_change>=0 OR NEW.reserve_change<>0) THEN RAISE(ABORT,'INVALID_PICKING') END; SELECT CASE WHEN NEW.movement_type='production' AND (NEW.reserve_change<=0 OR NEW.shelf_change<>0) THEN RAISE(ABORT,'INVALID_PRODUCTION') END; SELECT CASE WHEN EXISTS(SELECT 1 FROM sp2_stock s JOIN sp2_catalog c ON c.sku=s.sku WHERE s.sku=NEW.sku AND (s.shelf_qty+NEW.shelf_change<0 OR s.reserve_qty+NEW.reserve_change<0 OR (c.shelf_capacity IS NOT NULL AND s.shelf_qty+NEW.shelf_change>c.shelf_capacity))) THEN RAISE(ABORT,'STOCK_LIMIT') END; UPDATE sp2_stock SET shelf_qty=shelf_qty+NEW.shelf_change,reserve_qty=reserve_qty+NEW.reserve_change,updated_at=CURRENT_TIMESTAMP WHERE sku=NEW.sku; END")
+]);
+const previous=await db.prepare("SELECT sku,movement_type,shelf_change,reserve_change FROM sp2_stock_movements WHERE operation_id=?").bind(operation_id).first();
+if(previous){
+if(previous.sku!==sku||previous.movement_type!=='refill'||previous.shelf_change!==qty||previous.reserve_change!==-qty)return json({error:'معرّف العملية مستخدم لعملية أخرى'},409);
+return json({ok:true,message:'تم تسجيل النقل مسبقاً دون تكرار الخصم'});
+}
+const result=await db.prepare("INSERT INTO sp2_stock_movements(operation_id,sku,movement_type,shelf_change,reserve_change,employee_id,notes) SELECT ?,s.sku,'refill',?,?,'shared-preview','تأكيد نقل من واجهة المخزون' FROM sp2_stock s JOIN sp2_catalog c ON c.sku=s.sku JOIN sp2_shelf_monitor m ON m.sku=s.sku WHERE s.sku=? AND s.shelf_qty=? AND s.reserve_qty=? AND s.reserve_qty>=? AND c.shelf_capacity IS NOT NULL AND s.shelf_qty+?<=c.shelf_capacity AND m.refill_qty>=? ON CONFLICT(operation_id) DO NOTHING").bind(operation_id,qty,-qty,sku,shelf,reserve,qty,qty,qty).run();
+if(!result.meta.changes){
+const existing=await db.prepare("SELECT sku,movement_type,shelf_change,reserve_change FROM sp2_stock_movements WHERE operation_id=?").bind(operation_id).first();
+if(existing&&existing.sku===sku&&existing.movement_type==='refill'&&existing.shelf_change===qty&&existing.reserve_change===-qty)return json({ok:true,message:'تم تسجيل النقل مسبقاً دون تكرار الخصم'});
+return json({error:'تغير المخزون أو المستهدف. راجع الكمية الحالية قبل التأكيد'},409);
+}
+return json({ok:true,message:'تم تسجيل نقل '+qty+' حبة إلى الرف'});
 }
 await initDB(db);
 
