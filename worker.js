@@ -47,6 +47,12 @@ h1,h2,h3{margin:6px 0 12px}h2{font-size:21px}h3{font-size:17px}
 .cart-button strong{font-size:22px;display:block}.cart-button span{font-size:12px}
 #login{max-width:420px;margin:38px auto}#login input,#login button{width:100%;margin:6px 0}
 #inventoryStatus{font-size:13px;color:var(--muted)}
+.workspace-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:22px 0}
+.workspace{display:block;text-align:right;background:white;color:var(--ink);border:1px solid var(--line);padding:24px;margin:0;border-radius:16px;min-height:200px}
+.workspace strong{display:block;font-size:23px;margin:14px 0 7px;color:var(--green)}.workspace span{display:block;font-size:14px;color:var(--muted);font-weight:400}.workspace .enter{color:var(--green);font-weight:700;margin-top:22px}
+.workspace-icon{display:inline-grid!important;place-items:center;background:#e7eee7;color:var(--green)!important;width:48px;height:48px;border-radius:12px}.workspace-icon svg{width:27px;height:27px}
+.pagebar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0}.pagebar strong{font-size:18px}
+@media(max-width:650px){.workspace-grid{grid-template-columns:1fr}.workspace{min-height:0;padding:20px}}
 @media(max-width:650px){main{padding:12px}section{padding:14px}.inventory-grid{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{gap:5px}.bin{font-size:13px}h2{font-size:19px}}
 @media print{header,button,input,.noPrint,.nav{display:none!important}body{background:white}section{border:0}}
 </style>
@@ -64,10 +70,19 @@ h1,h2,h3{margin:6px 0 12px}h2{font-size:21px}h3{font-size:17px}
 <p id="loginMsg" class="error"></p>
 </section>
 <div id="app" class="hidden">
-<nav class="nav noPrint" aria-label="أقسام النظام"><button id="navCarts" aria-selected="true" onclick="showPage(false)">العربات والتجميع</button><button id="navInventory" aria-selected="false" onclick="showPage(true)">المخزون والاحتياج</button></nav>
-<div id="cartPage">
+<section id="homePage" class="noPrint">
+<h2>اختر قسم عملك</h2><p class="muted">ثلاث مساحات عمل مستقلة لمهام المستودع اليومية.</p>
+<div class="workspace-grid">
+<button class="workspace" onclick="showPage('inventory')"><span class="workspace-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m3 6 9-4 9 4v12l-9 4-9-4zM3 6l9 4 9-4M12 10v12M7 4l10 4"/></svg></span><strong>موظف المخزون</strong><span>الاحتياج الصباحي · متابعة الرفوف والاحتياطي · كميات التجهيز والتعبئة</span><span class="enter">دخول المخزون ←</span></button>
+<button class="workspace" onclick="showPage('picking')"><span class="workspace-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 3h2l3 13h11l3-9H6"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg></span><strong>موظف التجميع</strong><span>استلام العربات · جمع المنتجات وتوزيع البوكسات · تسليم للتغليف</span><span class="enter">دخول التجميع ←</span></button>
+<button class="workspace" onclick="showPage('packing')"><span class="workspace-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 5h18v16H3zM3 5l3-3h12l3 3M9 13l2 2 5-5"/></svg></span><strong>موظف التغليف</strong><span>العربات الجاهزة · خريطة الطلبات · تأكيد التغليف وتفريغ العربة</span><span class="enter">دخول التغليف ←</span></button>
+</div><button class="secondary" onclick="logout()">تسجيل الخروج</button>
+<p class="muted">نسخة اختبار بكلمة مرور مشتركة؛ اختيار القسم ليس صلاحية دخول مستقلة.</p>
+</section>
+<div id="pagebar" class="pagebar hidden noPrint"><strong id="pageTitle"></strong><button class="secondary" onclick="showPage('home')">الرئيسية</button></div>
+<div id="cartPage" class="hidden">
 <section class="noPrint">
-<h2>عمليات التجهيز</h2><div class="kpis" id="cartKpis"></div><h3 id="pending">بانتظار التجهيز: 0</h3><div class="toolbar"><button onclick="demo()">تحميل طلبات تجريبية</button><button class="secondary" onclick="refresh()">تحديث</button><button class="secondary" onclick="logout()">خروج</button></div>
+<h2 id="operationTitle">عمليات التجميع</h2><div class="kpis" id="cartKpis"></div><h3 id="pending">بانتظار التجهيز: 0</h3><div class="toolbar"><button id="demoButton" onclick="demo()">تحميل طلبات تجريبية</button><button class="secondary" onclick="refresh()">تحديث</button><button class="secondary" onclick="logout()">خروج</button></div>
 <p id="msg"></p>
 <small>البيانات التجريبية مشتركة بين الأجهزة. الربط مع زد غير مفعل.</small>
 </section>
@@ -109,7 +124,7 @@ await api('login',{password:$('password').value});
 $('password').value='';
 $('login').classList.add('hidden');
 $('app').classList.remove('hidden');
-await refresh();
+showPage('home');
 }catch(e){$('loginMsg').textContent=e.message}
 }
 
@@ -146,18 +161,29 @@ say(result.message||'تم بنجاح');
 finally{busy=false;await refresh()}
 }
 
-let inventoryRows=[],inventoryOpen=false,inventoryBusy=false;
+let inventoryRows=[],inventoryOpen=false,inventoryBusy=false,currentPage='home';
 const inventoryColumns=[
 ['name','المنتج'],['sku','SKU'],['family','العائلة'],['zone','المنطقة'],['shelf_location','موقع الرف'],['shelf_capacity','السعة'],['actual_need','الاحتياج المسجل'],['target_qty','المستهدف مع الاحتياط'],['shelf_qty','الرف'],['reserve_qty','الاحتياطي'],['active_target','مستهدف الرف'],['remaining_pct','المتبقي %'],['prepare_qty','تجهيز إضافي'],['refill_qty','تعبئة متاحة'],['alert_status','الحالة']
 ];
 const inventoryLabels={NOT_COUNTED:'غير مجرود',CRITICAL_SHORTAGE:'نقص عاجل',SET_CAPACITY:'حدد سعة الرف',URGENT_REFILL:'تعبئة عاجلة',RESERVE_EMPTY:'الاحتياطي فارغ',LOW_STOCK:'انخفاض الرف',PREPARE_MORE:'تجهيز إضافي',OK:'كافٍ وفق البيانات المسجلة'};
-function showPage(open){
-inventoryOpen=open;
-$('inventoryPanel').classList.toggle('hidden',!open);
-$('cartPage').classList.toggle('hidden',open);
-$('navCarts').setAttribute('aria-selected',String(!open));
-$('navInventory').setAttribute('aria-selected',String(open));
-if(open)loadInventory();else refresh();
+function showPage(page){
+if(busy){say('توجد عملية قيد التنفيذ');return}
+if(!['home','picking','packing','inventory'].includes(page))return;
+currentPage=page;
+inventoryOpen=page==='inventory';
+const cartsOpen=page==='picking'||page==='packing';
+$('homePage').classList.toggle('hidden',page!=='home');
+$('inventoryPanel').classList.toggle('hidden',!inventoryOpen);
+$('cartPage').classList.toggle('hidden',!cartsOpen);
+$('pagebar').classList.toggle('hidden',page==='home');
+$('pageTitle').textContent=({inventory:'موظف المخزون',picking:'موظف التجميع',packing:'موظف التغليف'})[page]||'';
+$('operationTitle').textContent=page==='packing'?'عمليات التغليف':'عمليات التجميع';
+$('demoButton').classList.toggle('hidden',page!=='picking');
+$('pending').classList.toggle('hidden',page!=='picking');
+$('msg').textContent='';
+window.scrollTo(0,0);
+if(inventoryOpen)loadInventory();
+else if(cartsOpen){render();refresh()}
 }
 async function loadInventory(){
 if(!inventoryOpen||inventoryBusy)return;
@@ -171,7 +197,7 @@ family.innerHTML='<option value="">كل العائلات</option>'+families.map(
 if(families.includes(previous))family.value=previous;
 renderInventory();
 $('inventoryStatus').textContent='عدد المنتجات: '+inventoryRows.length+' | آخر تحديث: '+new Date().toLocaleTimeString('ar-SA',{timeZone:'Asia/Riyadh'});
-}catch(e){$('inventoryStatus').textContent='تعذر التحديث؛ البيانات المعروضة قديمة أو غير متاحة: '+e.message}
+}catch(e){if(e.message.includes('تسجيل')){$('app').classList.add('hidden');$('login').classList.remove('hidden')}else $('inventoryStatus').textContent='تعذر التحديث؛ البيانات المعروضة قديمة أو غير متاحة: '+e.message}
 finally{inventoryBusy=false}
 }
 function metric(label,value){return '<div class="metric"><span>'+esc(label)+'</span><strong>'+esc(value??'—')+'</strong></div>'}
@@ -187,28 +213,35 @@ const percent=r.remaining_pct==null?null:Math.max(0,Math.min(100,Number(r.remain
 return '<article class="product-card"><div class="product-top"><h3>'+esc(r.name)+'</h3><span class="status '+tone+'">'+esc(inventoryLabels[status]||status||'غير متاح')+'</span></div><small>'+esc(r.family)+' · '+esc(r.shelf_location||r.zone||'الموقع غير محدد')+' · '+esc(r.sku)+'</small><div class="metrics">'+metric('الرف',r.shelf_qty)+metric('الاحتياطي',r.reserve_qty)+metric('تعبئة متاحة',r.refill_qty)+metric('تجهيز إضافي',r.prepare_qty)+'</div><small>المتبقي من مستهدف الرف: '+esc(r.remaining_pct==null?'—':r.remaining_pct+'%')+'</small>'+(percent===null?'':'<div class="track '+(percent<=20?'low':'')+'"><div style="width:'+percent+'%"></div></div>')+'<details data-sku="'+esc(r.sku)+'" '+(opened.has(String(r.sku))?'open':'')+'><summary>تفاصيل الاحتياج والموقع</summary><div class="metrics">'+metric('الاحتياج المسجل',r.actual_need)+metric('المستهدف مع الاحتياط',r.target_qty)+metric('مستهدف الرف',r.active_target)+metric('سعة الرف',r.shelf_capacity)+'</div></details></article>';
 }).join('')||'<p class="muted">لا توجد منتجات مطابقة.</p>';
 }
-function demo(){action('demo')}
-function assign(){action('assign',{cart:selected,version:state.carts[selected].version})}
-function papers(){action('papers',{cart:selected,version:state.carts[selected].version})}
+function demo(){if(currentPage==='picking')action('demo')}
+function assign(){if(currentPage!=='picking'||!state?.carts[selected]||state.carts[selected].status!=='empty')return;action('assign',{cart:selected,version:state.carts[selected].version})}
+function papers(){if(currentPage!=='picking'||!state?.carts[selected]||state.carts[selected].status!=='picking')return;action('papers',{cart:selected,version:state.carts[selected].version})}
 function nextProduct(){
+if(currentPage!=='picking'||!state?.carts[selected]||state.carts[selected].status!=='picking')return;
 const c=state.carts[selected];
 const p=c.products.find(p=>!c.done.includes(p.sku));
 if(p)action('product-done',{cart:selected,sku:p.sku,version:c.version});
 }
-function handoff(){action('handoff',{cart:selected,version:state.carts[selected].version})}
+function handoff(){if(currentPage!=='picking'||!state?.carts[selected]||state.carts[selected].status!=='picking')return;action('handoff',{cart:selected,version:state.carts[selected].version})}
 function release(){
+if(currentPage!=='packing'||!state?.carts[selected]||state.carts[selected].status!=='packing')return;
 if(confirm('هل تم تغليف جميع الطلبات وتفريغ العربة؟'))
 action('release',{cart:selected,version:state.carts[selected].version});
 }
 
 function render(){
-if(!state)return;
+if(!['picking','packing'].includes(currentPage))return;
+if(!state){$('carts').innerHTML='';$('work').textContent='جاري تحميل العربات…';return}
 const labels={empty:'فارغة',picking:'تجميع',packing:'تغليف'};
 const cs=Object.values(state.carts);
-$('cartKpis').innerHTML=kpi('بانتظار التجهيز',state.pending)+kpi('عربات فارغة',cs.filter(c=>c.status==='empty').length)+kpi('عربات التجميع',cs.filter(c=>c.status==='picking').length)+kpi('عربات التغليف',cs.filter(c=>c.status==='packing').length);
-$('carts').innerHTML=Object.entries(state.carts).map(([id,c])=>
+const packing=currentPage==='packing';
+const visible=Object.entries(state.carts).filter(([id,c])=>packing?c.status==='packing':['empty','picking'].includes(c.status));
+$('cartKpis').innerHTML=packing?kpi('عربات جاهزة للتغليف',visible.length)+kpi('طلبات للتغليف',visible.reduce((n,[id,c])=>n+c.orders.length,0)):kpi('بانتظار التجهيز',state.pending)+kpi('عربات فارغة',cs.filter(c=>c.status==='empty').length)+kpi('عربات التجميع',cs.filter(c=>c.status==='picking').length);
+if(!visible.some(([id])=>id===selected))selected=visible[0]?.[0]||'';
+$('carts').innerHTML=visible.map(([id,c])=>
 '<button class="cart-button" aria-pressed="'+String(id===selected)+'" onclick="selected=\\''+id+'\\';render()"><strong>'+id+'</strong><span>'+labels[c.status]+'</span><br><span>'+c.orders.length+' / 12</span></button>').join('');
 
+if(!selected){$('work').textContent=packing?'لا توجد عربات جاهزة للتغليف حالياً.':'لا توجد عربات متاحة للتجميع حالياً.';return}
 const c=state.carts[selected];
 let h='<h2>العربة '+selected+'</h2>';
 
@@ -239,7 +272,7 @@ h+='<h2>اكتمل التجميع</h2><button onclick="handoff()" '+(c.papers?''
 }
 $('work').innerHTML=h;
 }
-setInterval(()=>{if(!$('app').classList.contains('hidden')){refresh();if(inventoryOpen)loadInventory()}},6000);
+setInterval(()=>{if(!$('app').classList.contains('hidden')){if(currentPage==='picking'||currentPage==='packing')refresh();else if(currentPage==='inventory')loadInventory()}},6000);
 </script>
 </body>
 </html>`;
