@@ -88,7 +88,7 @@ h1,h2,h3{margin:6px 0 12px}h2{font-size:21px}h3{font-size:17px}
 <div id="pagebar" class="pagebar hidden noPrint"><strong id="pageTitle"></strong><button class="secondary" onclick="showPage('home')">الرئيسية</button></div>
 <div id="cartPage" class="hidden">
 <section class="noPrint">
-<h2 id="operationTitle">عمليات التجميع</h2><div class="kpis" id="cartKpis"></div><h3 id="pending">بانتظار التجهيز: 0</h3><div class="toolbar"><button id="demoButton" onclick="demo()">تحميل طلبات تجريبية</button><button class="secondary" onclick="refresh()">تحديث</button><button class="secondary" onclick="logout()">خروج</button></div>
+<h2 id="operationTitle">عمليات التجميع</h2><div class="kpis" id="cartKpis"></div><h3 id="pending">بانتظار التجهيز: 0</h3><div class="toolbar"><button id="demoButton" onclick="demo()">إنشاء 48 طلباً تجريبياً</button><button class="secondary" onclick="refresh()">تحديث</button><button class="secondary" onclick="logout()">خروج</button></div>
 <p id="msg"></p>
 <small>البيانات التجريبية مشتركة بين الأجهزة. الربط مع زد غير مفعل.</small>
 </section>
@@ -298,7 +298,7 @@ return head+'<div class="metrics">'+metric('توقع الموسم السابق',
 return '<article class="product-card"><div class="product-top"><h3>'+esc(r.name)+'</h3><span class="status '+tone+'">'+esc(inventoryLabels[status]||status||'غير متاح')+'</span></div><small>'+esc(r.family)+' · '+esc(r.shelf_location||r.zone||'الموقع غير محدد')+' · '+esc(r.sku)+'</small><div class="metrics">'+metric('الرف',r.shelf_qty)+metric('الاحتياطي',r.reserve_qty)+metric('تعبئة متاحة',r.refill_qty)+metric('تجهيز إضافي',r.prepare_qty)+'</div><small>المتبقي من مستهدف الرف: '+esc(r.remaining_pct==null?'—':r.remaining_pct+'%')+'</small>'+(percent===null?'':'<div class="track '+(percent<=20?'low':'')+'"><div style="width:'+percent+'%"></div></div>')+'<details data-sku="'+esc(r.sku)+'" '+(opened.has(String(r.sku))?'open':'')+'><summary>تفاصيل الاحتياج والموقع</summary><div class="metrics">'+metric('الاحتياج المسجل',r.actual_need)+metric('المستهدف مع الاحتياط',r.target_qty)+metric('مستهدف الرف',r.active_target)+metric('سعة الرف',r.shelf_capacity)+'</div></details></article>';
 }).join('')||'<p class="muted">لا توجد منتجات مطابقة.</p>';
 }
-function demo(){if(currentPage==='picking')action('demo')}
+function demo(){if(currentPage==='picking'&&!busy&&!refreshBusy&&confirm('إنشاء دفعة جديدة من 48 طلباً وهمياً لتجربة العربات الأربع؟ لن تُحذف الطلبات الحالية.'))action('demo')}
 function assign(){if(currentPage!=='picking'||!state?.carts[selected]||state.carts[selected].status!=='empty')return;action('assign',{cart:selected,version:state.carts[selected].version})}
 function papers(){if(currentPage!=='picking'||!state?.carts[selected]||state.carts[selected].status!=='picking')return;action('papers',{cart:selected,version:state.carts[selected].version})}
 function nextProduct(){
@@ -527,19 +527,25 @@ if(request.method!=='POST')
 return json({error:'طريقة الطلب غير مسموحة'},405);
 
 if(path==='demo'){
+const batch=crypto.randomUUID();
 const statements=[];
-for(let i=0;i<24;i++){
-const id='DEMO-'+(1001+i);
-const items=[
-{sku:'M',name:'عطر مسك',qty:1+i%3},
-{sku:i%2?'O':'B',name:i%2?'عطر عود':'بخور',qty:1}
+const demoProducts=[
+{sku:'TEST-01',name:'عود فيتنامي تجريبي'},
+{sku:'TEST-02',name:'عود لاوسي تجريبي'},
+{sku:'TEST-03',name:'عود ترات تجريبي'},
+{sku:'TEST-04',name:'عود مروكي تجريبي'}
 ];
-statements.push(db.prepare(
-"INSERT OR IGNORE INTO orders(id,items) SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM completed_orders WHERE id=?)"
-).bind(id,JSON.stringify(items),id));
+for(let i=0;i<48;i++){
+const id='DEMO-'+batch.slice(0,12)+'-'+String(i+1).padStart(2,'0');
+const items=[
+{...demoProducts[i%4],qty:1+i%3},
+{...demoProducts[(i+1)%4],qty:1+i%2}
+];
+if(i%3===0)items.push({...demoProducts[(i+2)%4],qty:1});
+statements.push(db.prepare("INSERT INTO orders(id,items) VALUES (?,?)").bind(id,JSON.stringify(items)));
 }
 await db.batch(statements);
-return json({message:'تم تحميل الطلبات التجريبية غير المكررة'});
+return json({message:'تم إنشاء 48 طلباً تجريبياً جديداً. خصص 12 طلباً لكل عربة فارغة.'});
 }
 
 const b=await request.json();
